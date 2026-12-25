@@ -1,0 +1,32 @@
+# Builds my patched Freeplane and publishes it as a GitHub release.
+# Tag as v<freeplane_version>-bk.<n>, e.g. v1.11.7-bk.1, and push the tag.
+name: Release
+on:
+  push:
+    tags: ['v*-bk.*']
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+    - uses: actions/checkout@v7
+    - uses: actions/setup-java@v6
+      with:
+        distribution: temurin
+        java-version: '17'
+    - uses: gradle/actions/setup-gradle@v6
+      with:
+        gradle-version: '8.3'
+        cache-disabled: true
+    - name: Check that the tag matches the Freeplane version
+      run: |
+        version=$(sed -n 's/^freeplane_version=//p' freeplane/src/viewer/resources/version.properties)
+        [[ "$GITHUB_REF_NAME" == "v$version-bk."* ]]
+    - run: gradle --no-daemon binZip
+    - name: Publish the release
+      env:
+        GH_TOKEN: ${{ github.token }}
+      run: gh release create "$GITHUB_REF_NAME" DIST/freeplane_bin-*.zip --repo "$GITHUB_REPOSITORY" --verify-tag --latest --title "$GITHUB_REF_NAME" --notes "Patched Freeplane build. Needs Java 17."
