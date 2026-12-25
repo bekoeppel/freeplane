@@ -193,7 +193,7 @@ public class MFileManager extends UrlManager implements IMapViewChangeListener {
 		backupDir.mkdir();
 		if (backupDir.exists()) {
 			final File backupFile = MFileManager.renameBackupFiles(backupDir, file, backupFileNumber, extension);
-			if (!backupFile.exists()) {
+			if (backupFile != null && !backupFile.exists()) {
 				performBackup(file, backupFile);
 			}
 		}
@@ -253,7 +253,7 @@ public class MFileManager extends UrlManager implements IMapViewChangeListener {
 			final File newFile = MFileManager.createBackupFile(backupDir, file, i, extension);
 			final File oldFile = MFileManager.createBackupFile(backupDir, file, i + 1, extension);
 			newFile.delete();
-			if (!oldFile.renameTo(newFile)) {
+			if (oldFile.exists() && !oldFile.renameTo(newFile)) {
 				return null;
 			}
 		}
@@ -738,6 +738,7 @@ public class MFileManager extends UrlManager implements IMapViewChangeListener {
 			}
 		}
 		catch (final Exception e) {
+			LogUtils.severe(e);
 			UITools.informationMessage(Controller.getCurrentController().getViewController().getCurrentRootComponent(),
 			    TextUtils.format("locking_failed_by_save_as", file.getName()));
 			return false;
