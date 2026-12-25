@@ -1,5 +1,6 @@
 repositories {
-    maven { url "https://josm.openstreetmap.de/nexus/content/groups/public/" }
+    // jmapviewer 2.16 is no longer in any Maven repository
+    flatDir { dirs 'local-repo' }
 }
 
 dependencies {
