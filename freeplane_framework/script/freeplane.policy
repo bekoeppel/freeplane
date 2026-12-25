@@ -39,4 +39,6 @@ grant {
 		permission java.awt.AWTPermission "setWindowAlwaysOnTop";
 		permission java.awt.AWTPermission "watchMousePointer";
 		permission java.util.logging.LoggingPermission "control", "";
+
+        permission groovy.security.GroovyCodeSourcePermission "/groovy/shell";
 };
