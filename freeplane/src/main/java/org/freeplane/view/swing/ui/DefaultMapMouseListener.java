@@ -146,8 +146,12 @@ public class DefaultMapMouseListener implements IMouseListener {
             e.consume();
             return;
 		}
-		if(! SwingUtilities.getWindowAncestor(e.getComponent()).isFocused()
-				|| mapView != null && ! mapView.isValid())
+		if(mapView != null && !mapView.isValid())
+			return;
+		// A background press can arrive before the window gains focus.
+		boolean plainMapPress = e.getComponent() == mapView && e.getButton() == MouseEvent.BUTTON1
+				&& e.getModifiersEx() == MouseEvent.BUTTON1_DOWN_MASK;
+		if(!plainMapPress && !SwingUtilities.getWindowAncestor(e.getComponent()).isFocused())
 			return;
 		boolean isCtrlEvent = Compat.isCtrlEvent(e) || Compat.isCtrlShiftEvent(e);
         if(isCtrlEvent && e.getButton() == MouseEvent.BUTTON1
