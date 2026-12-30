@@ -207,6 +207,13 @@ public class MainView extends ZoomableLabel {
         abstract void paint(MainView view, final Graphics2D graphics);
 
         public abstract DragOverRelation relation(LayoutOrientation layoutOrientation, Side side);
+
+        static DragOverDirection branchDrop(int x, int width, boolean childrenOnLeft) {
+            // The outer half adds a child. The inner half inserts a sibling above.
+            if ((x < width / 2) != childrenOnLeft)
+                return DROP_UP;
+            return childrenOnLeft ? DROP_LEFT : DROP_RIGHT;
+        }
     }
 	static final String USE_COMMON_OUT_POINT_FOR_ROOT_NODE_STRING = "use_common_out_point_for_root_node";
     public static boolean USE_COMMON_OUT_POINT_FOR_ROOT_NODE = ResourceController.getResourceController().getBooleanProperty(USE_COMMON_OUT_POINT_FOR_ROOT_NODE_STRING);
@@ -262,29 +269,11 @@ public class MainView extends ZoomableLabel {
 	}
 
     private DragOverDirection dragOverDirection(final Point p) {
-        final DragOverDirection dragOverDirection;
-        if(p.x < getWidth() * 1 / 6)
-            dragOverDirection = DragOverDirection.DROP_LEFT;
-        else if (p.x >= getWidth() * 5 / 6)
-            dragOverDirection = DragOverDirection.DROP_RIGHT;
-        else if (p.y < getHeight() * 1 / 6)
-            dragOverDirection = DragOverDirection.DROP_UP;
-        else if (p.y >= getHeight() * 5 / 6)
-            dragOverDirection = DragOverDirection.DROP_DOWN;
-        else if(p.x < getWidth() * 1 / 4)
-            dragOverDirection = DragOverDirection.DROP_LEFT;
-        else if (p.x >= getWidth() * 3 / 4)
-            dragOverDirection = DragOverDirection.DROP_RIGHT;
-        else if (p.y < getHeight() * 1 / 2)
-            dragOverDirection = DragOverDirection.DROP_UP;
-        else
-            dragOverDirection = DragOverDirection.DROP_DOWN;
-
         NodeView nodeView = getNodeView();
-        DragOverRelation relation = dragOverDirection.relation(nodeView.layoutOrientation(),
-                nodeView.side());
-        boolean isRoot = nodeView.isRoot();
-        if(isRoot && relation.isSibling())
+        DragOverDirection dragOverDirection = DragOverDirection.branchDrop(
+                p.x, getWidth(), nodeView.paintsChildrenOnTheLeft());
+        DragOverRelation relation = dragOverDirection.relation(nodeView.layoutOrientation(), nodeView.side());
+        if (relation == DragOverRelation.SIBLING_AFTER || (nodeView.isRoot() && relation.isSibling()))
             return DragOverDirection.OFF;
         ChildrenSides childrenSides = nodeView.childrenSides();
         if(relation.isChild() && ! childrenSides.matches(relation == DragOverRelation.CHILD_BEFORE))
@@ -508,7 +497,8 @@ public class MainView extends ZoomableLabel {
 
     public void updateFont(final NodeView node) {
         final Font font = NodeStyleController.getController(node.getMap().getModeController()).getFont(node.getNode(), node.getStyleOption());
-        setFont(UITools.scale(font));
+        // Match ScaledStyleSheet's whole-pixel font size when text wraps.
+        setFont(UITools.scaleFontInt(font, 1));
 	}
 
 	void updateIcons(final NodeView nodeView) {
