@@ -431,9 +431,14 @@ public class ZoomableLabelUI extends BasicLabelUI {
 	public void propertyChange(PropertyChangeEvent e) {
 		ZoomableLabel lbl = ((ZoomableLabel) e.getSource());
 		String propertyName = e.getPropertyName();
-		if (propertyName == "text" || "font" == propertyName || "foreground" == propertyName
+		if ("graphicsConfiguration".equals(propertyName)) {
+			// BasicLabelUI would rebuild the HTML view even when folding detaches the label.
+			if (e.getNewValue() != null)
+				updateRendererOnPropertyChange(lbl, propertyName);
+		}
+		else if (propertyName == "text" || "font" == propertyName || "foreground" == propertyName
 				|| "horizontalAlignment" == propertyName || "componentOrientation" == propertyName
-				|| ("ancestor" == propertyName || "graphicsConfiguration" == propertyName) && e.getNewValue() != null
+				|| "ancestor" == propertyName && e.getNewValue() != null
 				|| ZoomableLabel.CUSTOM_CSS == propertyName)
 			updateRendererOnPropertyChange(lbl, propertyName);
 		else {
