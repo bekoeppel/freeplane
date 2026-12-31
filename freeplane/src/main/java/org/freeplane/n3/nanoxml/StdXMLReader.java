@@ -48,7 +48,12 @@ public class StdXMLReader implements IXMLReader {
 		LineNumberReader lineReader;
 		Reader pbReader;
 		String publicId;
-		URL systemId;
+		String systemId;
+
+		URL resolve(String reference) throws MalformedURLException {
+			URL base = systemId == null ? null : new URL(systemId);
+			return new URL(base, reference);
+		}
 	}
 
 	/**
@@ -108,11 +113,7 @@ public class StdXMLReader implements IXMLReader {
 		currentReader.pbReader = currentReader.lineReader;
 		currentReader.publicId = "";
 		charReadTooMuch = '\0';
-		try {
-			currentReader.systemId = new URL("file:.");
-		}
-		catch (final MalformedURLException e) {
-		}
+		currentReader.systemId = "file:.";
 		this.startNewStream(new StringReader(charsRead.toString()));
 	}
 
@@ -129,11 +130,7 @@ public class StdXMLReader implements IXMLReader {
 		currentReader.pbReader = currentReader.lineReader;
 		currentReader.publicId = "";
 		charReadTooMuch = '\0';
-		try {
-			currentReader.systemId = new URL("file:.");
-		}
-		catch (final MalformedURLException e) {
-		}
+		currentReader.systemId = "file:.";
 	}
 
 	/**
@@ -306,7 +303,7 @@ public class StdXMLReader implements IXMLReader {
 	 * Returns the current system ID.
 	 */
 	public String getSystemID() {
-		return currentReader.systemId.toString();
+		return currentReader.systemId;
 	}
 
 	/**
@@ -325,7 +322,7 @@ public class StdXMLReader implements IXMLReader {
 	 */
 	public Reader openStream(final String publicID, final String systemID) throws MalformedURLException,
 	        FileNotFoundException, IOException {
-		URL url = new URL(currentReader.systemId, systemID);
+		URL url = currentReader.resolve(systemID);
 		if (url.getRef() != null) {
 			final String ref = url.getRef();
 			if (url.getFile().length() > 0) {
@@ -337,7 +334,7 @@ public class StdXMLReader implements IXMLReader {
 			}
 		}
 		currentReader.publicId = publicID;
-		currentReader.systemId = url;
+		currentReader.systemId = url.toString();
 		final StringBuilder charsRead = new StringBuilder();
 		final Reader reader = this.stream2reader(url.openStream(), charsRead);
 		if (charsRead.length() == 0) {
@@ -400,7 +397,7 @@ public class StdXMLReader implements IXMLReader {
 	 *             if the system ID does not contain a valid URL
 	 */
 	public void setSystemID(final String systemID) throws MalformedURLException {
-		currentReader.systemId = new URL(currentReader.systemId, systemID);
+		currentReader.systemId = currentReader.resolve(systemID).toString();
 	}
 
 	/**
