@@ -1,5 +1,18 @@
 # Repository Guidelines
 
+## Working on this Freeplane fork
+
+1. Before implementing a fix, check whether Freeplane has already fixed it
+   upstream. If so, identify the fix and suggest a backport or an upgrade.
+2. Decide whether this is a personal preference, a regression introduced by
+   this fork, or a bug that could affect other users. Explain the evidence.
+   Keep personal choices and fork-specific repairs on the fixes branch.
+3. For a bug that still affects upstream, ask the user whether they want to
+   submit a PR. Wait for explicit approval before publishing. If approved,
+   start one branch per independent fix from current upstream, cherry-pick only
+   the relevant changes and run focused regression tests there. Use synthetic
+   maps for public examples. Keep unrelated customizations out of the PR.
+
 ## Project Structure & Module Organization
 - Gradle multi-project: `freeplane/` (app), `freeplane_api/`, `freeplane_framework/`, platform helpers (e.g., `freeplane_mac/`), and plugins in `freeplane_plugin_*`.
 - Build artifacts and launchers in `BIN/` (e.g., `BIN/freeplane.sh`, `BIN/freeplane.bat`, `BIN/core/...`).
@@ -54,3 +67,58 @@
 - If retaining legacy code is considered, get explicit user approval before implementation.
 - If a legacy path is intentionally retained, document why and when it will be removed.
 - Prefer one active execution path over parallel old/new implementations.
+
+## Additional development notes
+
+- Use paths relative to the repository root. Avoid machine-specific paths in
+  committed files. Run `gradle :freeplane:compileJava` and compile any other
+  changed modules before committing code. Run `gradle :module:test` for the
+  affected modules. JUnit 4 tests can also use Hamcrest.
+- Propose a test approach for non-trivial behavior before implementation.
+  Identify complex logic in UI handlers, propose extracting it into small,
+  testable classes and get approval before refactoring. Test the extracted
+  logic before wiring it into Swing. Keep changes incremental and focused.
+- Use descriptive names instead of comments or Javadoc. Remove unused imports.
+  Prefer package-private implementation classes and static nested classes when
+  they do not need the enclosing instance. Keep initialization separate from
+  business logic. Follow existing controller APIs and verify method signatures.
+- Use Freeplane's `LogUtils` for application logging, including `LogUtils.warn()`.
+  Standard Java logging settings cover Swing and other Java log records.
+
+### Modules and packaging
+
+- Freeplane uses Swing and Knopflerfish OSGi. Name plugin packages
+  `org.freeplane.plugin.<name>`. Declare `Bundle-Activator` and
+  `Require-Bundle: org.freeplane.core` and list dependencies in `Bundle-ClassPath`.
+  The core bundle exports packages for plugin use.
+- Core JARs go in `BIN/core/org.freeplane.core/lib/` and plugin JARs in
+  `BIN/plugins/<plugin.id>/lib/`. `freeplane_framework` contains the launcher,
+  `freeplane_mac` handles macOS integration and `JOrtho_0.4_freeplane` handles
+  spell checking.
+- Module resources live under `src/editor/resources`, `src/viewer/resources`
+  and `src/external/resources` (templates and XSLT). Packaging includes
+  PortableApps, Windows Inno Setup, signed macOS disk images and Debian packages.
+
+### Selection, folding and settings
+
+- `DefaultNodeMouseMotionListener` routes events by region. `NodeSelector`
+  and `NodeFolder` handle selection and folding independently. Keep timing
+  separate from the behavior of each mouse region.
+- Use the relevant `MapView` filter. After `map.select()` it is available via
+  `controller.getSelection().getFilter()`. Check the folding method's signature
+  to determine whether it takes a filter or resolves one internally.
+- Define defaults in `freeplane.properties`. Use
+  `ApplicationResourceController.isPropertySetByUser()` to distinguish explicit
+  settings during one-time migrations. Preserve the existing migration from
+  `selection_method` to granular selection and folding settings.
+
+### Translation checks
+
+- Convert temporary UTF-8 input with `native2ascii` before merging it into
+  translation properties. Check existing escapes in the target language.
+  Use `OptionPanel.<key>` and `OptionPanel.separator.<name>` for preferences and
+  section headings. Match choice keys to their values.
+- Run `gradle format_translation` for case-insensitive sorting and
+  `gradle check_translation` for validation. Inspect the diff and resolve
+  unexpected deletions, malformed escapes, binary content or encoding errors
+  before committing.
