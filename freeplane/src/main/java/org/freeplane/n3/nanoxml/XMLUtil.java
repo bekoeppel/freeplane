@@ -350,15 +350,18 @@ class XMLUtil {
 	 *             if an error occurred reading the data
 	 */
 	static String read(final IXMLReader reader, final char entityChar) throws IOException, XMLParseException {
-		char ch = reader.read();
+		final char ch = reader.read();
+		return ch == entityChar ? readEntity(reader, ch) : String.valueOf(ch);
+	}
+
+	private static String readEntity(final IXMLReader reader, final char prefix) throws IOException {
 		final StringBuilder buf = new StringBuilder();
-		buf.append(ch);
-		if (ch == entityChar) {
-			while (ch != ';') {
-				ch = reader.read();
-				buf.append(ch);
-			}
-		}
+		buf.append(prefix);
+		char ch;
+		do {
+			ch = reader.read();
+			buf.append(ch);
+		} while (ch != ';');
 		return buf.toString();
 	}
 
@@ -446,24 +449,17 @@ class XMLUtil {
 			XMLUtil.errorExpectedInput(reader.getSystemID(), reader.getLineNr(), "delimited string");
 		}
 		for (;;) {
-			String str = XMLUtil.read(reader, entityChar);
-			final char ch = str.charAt(0);
-			if (ch == entityChar) {
-				if (str.charAt(1) == '#') {
-					result.append(XMLUtil.processCharLiteral(str));
+			final char ch = reader.read();
+			if (ch == entityChar || ch == '&') {
+				final String entity = readEntity(reader, ch);
+				if (entity.charAt(1) == '#') {
+					result.append(XMLUtil.processCharLiteral(entity));
+				}
+				else if (ch == entityChar) {
+					XMLUtil.processEntity(entity, reader, entityResolver);
 				}
 				else {
-					XMLUtil.processEntity(str, reader, entityResolver);
-				}
-			}
-			else if (ch == '&') {
-				reader.unread(ch);
-				str = XMLUtil.read(reader, '&');
-				if (str.charAt(1) == '#') {
-					result.append(XMLUtil.processCharLiteral(str));
-				}
-				else {
-					result.append(str);
+					result.append(entity);
 				}
 			}
 			else if (reader.getStreamLevel() == startingLevel) {
