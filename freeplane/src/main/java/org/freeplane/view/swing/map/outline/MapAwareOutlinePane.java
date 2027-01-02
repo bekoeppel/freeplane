@@ -70,7 +70,7 @@ public class MapAwareOutlinePane extends OutlinePane implements IMapViewChangeLi
 
     private static final String OUTLINE_STATE_KEY = "freeplane.outline.state";
 
-    private TreeNode currentRoot;
+    private TreeNode currentRoot = NO_MAP_AVAILABLE;
     private MapView currentMapView;
     private final OutlineTreeViewStates displayState;
     private final FilterCache bookmarkFilterCache;
@@ -143,37 +143,15 @@ public class MapAwareOutlinePane extends OutlinePane implements IMapViewChangeLi
         bookmarkFilterCache = new FilterCache();
         configureToolbar(toolbar);
         pane.changeAuxComponentSide(OutlineGeometry.getInstance().isRightToLeft() ? "right" : "left");
+        addHierarchyListener(new OutlineViewSubscription(this, this::hideOutline));
     }
 
-
-
-    @Override
-    public void addNotify() {
-        super.addNotify();
-        Controller.getCurrentController().getMapViewManager().addMapViewChangeListener(this);
-        try {
-            Window w = SwingUtilities.getWindowAncestor(this);
-            if (w != null) {
-                IMapViewManager mvm = Controller.getCurrentController().getMapViewManager();
-                Component mv = mvm.getLastSelectedMapViewContainedIn(w);
-                if (mv instanceof MapView) {
-                    updateTreeFromMap((MapView) mv);
-                    synchronizeOutlineSelection(SelectionSynchronizationTrigger.MAP, false);
-                } else {
-                    showNoMapState();
-                }
-            }
-        } catch (Exception ignore) {}
+    private void hideOutline() {
+        if (currentMapView != null) {
+            storeCurrentDisplayState(getTreePanel());
+            showNoMapState();
+        }
     }
-
-    @Override
-    public void removeNotify() {
-        super.removeNotify();
-        Controller.getCurrentController().getMapViewManager().removeMapViewChangeListener(this);
-        removeMapListeners();
-        cleanupCurrentTree();
-    }
-
 
     @Override
     public void afterFilterChange(Component view, Filter newFilter) {
@@ -204,13 +182,9 @@ public class MapAwareOutlinePane extends OutlinePane implements IMapViewChangeLi
     }
 
     private void refreshOutline() {
-        if (currentMapView == null) {
-            showNoMapState();
-        }
-        else {
-            updateTreeFromMap(currentMapView);
-        }
         refreshScheduled = false;
+        if (currentMapView != null)
+            updateTreeFromMap(currentMapView);
     }
 
 
@@ -218,6 +192,8 @@ public class MapAwareOutlinePane extends OutlinePane implements IMapViewChangeLi
         updateTreeFromMap(mapView, true);
     }
     private void updateTreeFromMap(MapView mapView, boolean captureState) {
+        if (!isShowing())
+            return;
         try {
             removeMapListeners();
             ScrollableTreePanel oldPanel = getTreePanel();
@@ -302,7 +278,6 @@ public class MapAwareOutlinePane extends OutlinePane implements IMapViewChangeLi
     }
 
     private void showNoMapState() {
-        cleanupCurrentTree();
         removeMapListeners();
         detachCurrentMapView();
         currentRoot = NO_MAP_AVAILABLE;
@@ -409,10 +384,8 @@ public class MapAwareOutlinePane extends OutlinePane implements IMapViewChangeLi
     @Override
     public void afterWindowLastSelectedMapViewRemoved(Window window) {
         Window myWindow = SwingUtilities.getWindowAncestor(this);
-        if (myWindow == window) {
-            detachCurrentMapView();
+        if (myWindow == window && currentMapView != null)
             showNoMapState();
-        }
     }
 
     private void detachCurrentMapView() {
@@ -746,7 +719,7 @@ public class MapAwareOutlinePane extends OutlinePane implements IMapViewChangeLi
             MapView updatedView = currentMapView;
             SwingUtilities.invokeLater(() -> {
                 isFilterResultUpdateScheduled = false;
-                if(updatedView == currentMapView)
+                if (updatedView != null && updatedView == currentMapView)
                     updateTreeFromMap(currentMapView, false);
             });
         }
