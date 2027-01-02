@@ -41,7 +41,17 @@ allprojects {
 
     repositories {
 		mavenCentral()
-		maven { url 'https://resources.knopflerfish.org/repo/maven2/release/' }
+        exclusiveContent {
+            forRepository {
+                maven {
+                    name = 'Knopflerfish'
+                    url = uri('https://www.knopflerfish.org/releases/6.1.5/maven2/')
+                }
+            }
+            filter {
+                includeModule('org.knopflerfish.kf6', 'framework')
+            }
+        }
 		maven { url "${project.gradle.gradleUserHomeDir}/local-artifacts" }
 
         // this is necessary to grab both binary and source jars
