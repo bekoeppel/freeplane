@@ -36,10 +36,13 @@ import java.awt.KeyboardFocusManager;
 import java.awt.Point;
 import java.awt.Rectangle;
 import java.awt.Stroke;
+import java.awt.Window;
 import java.awt.dnd.Autoscroll;
 import java.awt.event.ComponentAdapter;
 import java.awt.event.ComponentEvent;
 import java.awt.event.MouseWheelEvent;
+import java.awt.event.WindowAdapter;
+import java.awt.event.WindowEvent;
 import java.awt.geom.RoundRectangle2D;
 import java.awt.print.PageFormat;
 import java.awt.print.Printable;
@@ -955,6 +958,14 @@ public class MapView extends JPanel implements Printable, Autoscroll, IMapChange
     private final Set<NodeModel> selectionUnfoldNodeModels;
     private final Set<NodeModel> pendingSelectionUnfoldNodeModels;
     private SelectionDrivenFoldingState selectionDrivenFoldingState = SelectionDrivenFoldingState.INACTIVE;
+    private PanImage panImage;
+    private Window panWindow;
+    private final WindowAdapter panFocusListener = new WindowAdapter() {
+        @Override
+        public void windowLostFocus(WindowEvent event) {
+            finishPan();
+        }
+    };
 	private final AntiAliasingConfigurator antiAliasingConfigurator;
 	private FilterUpdateListener filterUpdateListener;
 
@@ -1017,6 +1028,8 @@ public class MapView extends JPanel implements Printable, Autoscroll, IMapChange
 		connectorChangeListener = new INodeChangeListener() {
 			@Override
 			public void nodeChanged(final NodeChangeEvent event) {
+				if (panImage != null && event.getNode().getMap() == getMap())
+					panImage.clear();
 				if(NodeLinks.CONNECTOR.equals(event.getProperty()) &&
 						event.getNode().getMap().equals(getMap()))
 					repaint();
@@ -1039,6 +1052,7 @@ public class MapView extends JPanel implements Printable, Autoscroll, IMapChange
     }
 
     public void setMap(final MapModel viewedMap) {
+        invalidatePanImage();
     	final MapModel lastViewedMap = this.viewedMap;
         if(lastViewedMap != null)
             lastViewedMap.removeMapChangeListener(this);
@@ -1174,6 +1188,7 @@ public class MapView extends JPanel implements Printable, Autoscroll, IMapChange
 
 	@Override
     public void removeNotify() {
+        finishPan();
 		modeController.getMapController().removeNodeChangeListener(connectorChangeListener);
 		getParent().removeComponentListener(viewportSizeChangeListener);
 	    super.removeNotify();
@@ -1719,6 +1734,7 @@ public class MapView extends JPanel implements Printable, Autoscroll, IMapChange
 
 	@Override
 	public void mapChanged(final MapChangeEvent event) {
+		invalidatePanImage();
 		final Object property = event.getProperty();
         if (property.equals(ToggleUnfoldMatchingBranchesAction.class)) {
             updateFilterNodeFolding();
@@ -2452,31 +2468,64 @@ public class MapView extends JPanel implements Printable, Autoscroll, IMapChange
 			return;
 		}
 
-		final Graphics2D g2 = (Graphics2D) g.create();
-		try {
-			antiAliasingConfigurator.withAntialias(g2, () -> {
-    			if(! isPrinting() && g2.getRenderingHint(GraphicsHints.CACHE_ICONS) == null) {
-    				g2.setRenderingHint(GraphicsHints.CACHE_ICONS, Boolean.TRUE);
-    			}
-    			if (containsExtension(Connectors.class)){
-    				hideSingleEndConnectors = false;
-    				showConnectors = SHOW_CONNECTOR_LINES;
-    				paintConnectorsBehind = false;
-    			}
-    			else {
-    				hideSingleEndConnectors = hideSingleEndConnectorsPropertyValue;
-    				showConnectors = showConnectorsPropertyValue;
-    				paintConnectorsBehind = ResourceController.getResourceController().getBooleanProperty(
-    						"paint_connectors_behind");
-    			}
-    			super.paint(g2);
-			});
-		}
-		finally {
-			paintingMode = null;
-			g2.dispose();
-		}
-	}
+        Graphics2D graphics = (Graphics2D) g.create();
+        try {
+            PanImage cache = !isPrinting() && !isPaintingForPrint() && EventQueue.isDispatchThread()
+                    && backgroundComponent == null ? panImage : null;
+            antiAliasingConfigurator.withAntialias(graphics, cache != null, () -> {
+                if (cache == null || !cache.paint(this, zoom, graphics, this::paintContents))
+                    paintContents(graphics);
+            });
+        } finally {
+            paintingMode = null;
+            graphics.dispose();
+        }
+    }
+
+    private void paintContents(Graphics2D graphics) {
+        if (!isPrinting() && graphics.getRenderingHint(GraphicsHints.CACHE_ICONS) == null)
+            graphics.setRenderingHint(GraphicsHints.CACHE_ICONS, Boolean.TRUE);
+        if (containsExtension(Connectors.class)) {
+            hideSingleEndConnectors = false;
+            showConnectors = SHOW_CONNECTOR_LINES;
+            paintConnectorsBehind = false;
+        } else {
+            hideSingleEndConnectors = hideSingleEndConnectorsPropertyValue;
+            showConnectors = showConnectorsPropertyValue;
+            paintConnectorsBehind = ResourceController.getResourceController().getBooleanProperty("paint_connectors_behind");
+        }
+        super.paint(graphics);
+    }
+
+    public boolean needsConnectorStub(Point start, Point end, int padding) {
+        return panImage == null || panImage.needsStub(start, end, padding);
+    }
+
+    public void beginPan() {
+        if (panImage != null || !isShowing())
+            return;
+        panImage = new PanImage();
+        panWindow = SwingUtilities.getWindowAncestor(this);
+        if (panWindow != null)
+            panWindow.addWindowFocusListener(panFocusListener);
+    }
+
+    // Scroll pane layout invalidates the component even if the map content hasn't changed.
+    private void invalidatePanImage() {
+        if (panImage != null)
+            panImage.clear();
+    }
+
+    public void finishPan() {
+        if (panImage == null)
+            return;
+        panImage.clear();
+        panImage = null;
+        if (panWindow != null)
+            panWindow.removeWindowFocusListener(panFocusListener);
+        panWindow = null;
+        repaintVisible();
+    }
 
 	public void paintOverview(Graphics2D g) {
 		g.setRenderingHint(GraphicsHints.CACHE_ICONS, Boolean.FALSE);
@@ -2677,7 +2726,7 @@ public class MapView extends JPanel implements Printable, Autoscroll, IMapChange
 						else if(areBothNodesVisible || ! hideSingleEndConnectors)
 							arrowLink = new ConnectorView(ref, sourceView, targetView, getBackground());
 						else
-							break;
+							continue;
 						arrowLink.paint(graphics);
 						arrowLinkViews.add(arrowLink);
 					}
@@ -3627,6 +3676,7 @@ public class MapView extends JPanel implements Printable, Autoscroll, IMapChange
 	}
 
 	private void setRootNode(NodeView newRootView, RootChange rootChange) {
+        invalidatePanImage();
 		if(currentRootView == newRootView)
 			return;
 		if(rootChange == RootChange.JUMP_OUT)
@@ -3742,6 +3792,7 @@ public class MapView extends JPanel implements Printable, Autoscroll, IMapChange
 	}
 
 	void onFilterResultUpdate(Filter filter, NodeModel node) {
+        invalidatePanImage();
 	    NodeView nodeView = getNodeView(node);
 	    if(nodeView != null) {
             nodeView.revalidate();

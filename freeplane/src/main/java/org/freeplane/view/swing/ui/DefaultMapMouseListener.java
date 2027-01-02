@@ -169,10 +169,12 @@ public class DefaultMapMouseListener implements IMouseListener {
 
     @Override
 	public void mouseReleased(final MouseEvent e) {
+        final MapView mapView = MapView.getMapView(e.getComponent());
+        if (mapView != null)
+            mapView.finishPan();
         rectangleMemorizer.mouseReleased(e);
         if(e.isConsumed())
             return;
-		final MapView mapView = MapView.getMapView(e.getComponent());
 		if(mapView != null)
 			mapView.setMoveCursor(false);
 		originX = -1;
@@ -199,6 +201,8 @@ public class DefaultMapMouseListener implements IMouseListener {
 			final Rectangle visibleRect = component.getVisibleRect();
 			final Rectangle r = new Rectangle(e.getX(), e.getY(), 1, 1);
 			final boolean isEventPointVisible = visibleRect.contains(r);
+			if (dx != 0 || dy != 0)
+				mapView.beginPan();
 			if (isEventPointVisible)
 	            mapView.scrollBy(dx, dy);
             else {

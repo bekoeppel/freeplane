@@ -13,6 +13,7 @@ import java.awt.Point;
 import java.awt.event.MouseAdapter;
 import java.awt.image.BufferedImage;
 import java.lang.reflect.Field;
+import java.util.Arrays;
 import java.util.Collections;
 
 import javax.swing.JViewport;
@@ -175,6 +176,23 @@ public class MapViewConnectorPaintingTest {
 
             assertThat(image.getRGB(40, 40)).isZero();
             assertThat(uut.detectObject(new Point(40, 40))).isNull();
+        });
+    }
+
+    @Test
+    public void hiddenStubDoesNotSuppressTheNextConnector() throws Exception {
+        setField(uut, "hideSingleEndConnectors", true);
+        SwingUtilities.invokeAndWait(() -> {
+            NodeModel root = source.getNode();
+            NodeModel hidden = new NodeModel("hidden", uut.getMap());
+            root.insert(hidden);
+            hidden.setID("hidden");
+            ConnectorModel stub = new ConnectorModel(root, hidden.getID());
+            LinkController links = modeController.getExtension(LinkController.class);
+            doReturn(Arrays.asList(stub, connector)).when(links).getLinksFrom(root, uut);
+
+            assertThat(paint().getRGB(100, 40)).isEqualTo(Color.BLUE.getRGB());
+            assertThat(uut.detectObject(new Point(100, 40))).isSameAs(connector);
         });
     }
 

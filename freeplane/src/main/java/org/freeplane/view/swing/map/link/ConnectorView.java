@@ -366,6 +366,15 @@ public class ConnectorView extends AConnectorView{
     }
 
 	private void paintConnector(final Graphics2D g, Point startPoint, Point startPoint2, Point endPoint2, Point endPoint) {
+        if (startPoint == null || endPoint == null) {
+            NodeView endpoint = startPoint != null ? source : target;
+            // Include the arrowhead, stroke joins and terminal circle in the clip test.
+            int arrowPadding = (int) Math.ceil(getZoom() * 12 + stroke.getLineWidth() * stroke.getMiterLimit());
+            int padding = 3 + Math.max(endpoint.getZoomedFoldingMarkHalfSize(), arrowPadding);
+            if (!getMap().needsConnectorStub(startPoint != null ? startPoint : endPoint,
+                    startPoint != null ? startPoint2 : endPoint2, padding))
+                return;
+        }
 		final boolean selfLink = getSource() == getTarget();
 		ConnectorShape shape = linkController.getShape(viewedConnector);
         final boolean isLine = ConnectorShape.LINE.equals(shape);

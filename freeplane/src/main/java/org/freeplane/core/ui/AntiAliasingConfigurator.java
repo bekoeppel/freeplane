@@ -85,7 +85,7 @@ public class AntiAliasingConfigurator {
         return currentPaintingThread != null && currentPaintingThread == Thread.currentThread();
     }
 
-	private static boolean antialliasDuringScrolling() {
+	private static boolean antialiasDuringScrolling() {
 		return ResourceController.getResourceController().getBooleanProperty("antialias_during_scrolling");
 	}
 
@@ -99,7 +99,7 @@ public class AntiAliasingConfigurator {
         lastRenderTime = 0;
     }
 
-    public void withAntialias(Graphics2D g2, Runnable painter) {
+    public void withAntialias(Graphics2D g2, boolean panning, Runnable painter) {
         if(isManagedPaintingInProgress()) {
             painter.run();
             return;
@@ -118,10 +118,10 @@ public class AntiAliasingConfigurator {
         Dimension newComponentSize = component.getSize();
         Point newComponentLocation = component.getLocation();
 
-		if (! isRepaintInProgress && (isRepaintScheduled ||
+		if (!panning && !isRepaintInProgress && (isRepaintScheduled ||
 				newComponentSize.equals(lastPaintedComponentSize)
 				&& ! newComponentLocation.equals(lastComponentLocation)
-				&& ! antialliasDuringScrolling())) {
+				&& ! antialiasDuringScrolling())) {
             repaintedClipBounds = repaintedClipBounds == null ? newClipBounds : repaintedClipBounds.union(newClipBounds);
             isRepaintScheduled = true;
             SwingUtilities.invokeLater(this::restartRepaintTimer);
@@ -131,7 +131,10 @@ public class AntiAliasingConfigurator {
             repaintedClipBounds = null;
             isRepaintScheduled = isRepaintInProgress = false;
             stopRepaintTimer();
-            enableAntialiasing(g2);
+            if (panning && !antialiasDuringScrolling())
+                disableAntialiasing(g2);
+            else
+                enableAntialiasing(g2);
 //            System.out.println("ON: " + timeSinceLastRendering + ", " +newClipBounds);
         }
         lastPaintedComponentSize = newComponentSize;
