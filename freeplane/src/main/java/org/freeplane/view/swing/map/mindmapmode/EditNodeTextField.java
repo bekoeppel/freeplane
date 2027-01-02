@@ -27,13 +27,12 @@ import java.awt.Dimension;
 import java.awt.EventQueue;
 import java.awt.Font;
 import java.awt.Insets;
+import java.awt.KeyboardFocusManager;
 import java.awt.Point;
 import java.awt.Rectangle;
-import java.awt.Toolkit;
 import java.awt.Window;
 import java.awt.datatransfer.DataFlavor;
 import java.awt.datatransfer.Transferable;
-import java.awt.event.AWTEventListener;
 import java.awt.event.ActionEvent;
 import java.awt.event.FocusEvent;
 import java.awt.event.FocusListener;
@@ -45,6 +44,7 @@ import java.awt.event.MouseEvent;
 import java.awt.event.MouseListener;
 import java.awt.event.WindowEvent;
 import java.awt.event.WindowFocusListener;
+import java.beans.PropertyChangeListener;
 import java.io.IOException;
 import java.io.Writer;
 import java.text.AttributedCharacterIterator;
@@ -333,7 +333,8 @@ public class EditNodeTextField extends EditNodeBase {
 		}
 		else SPLIT_KEY_CODE = -1;
 	}
-	private class TextFieldListener implements KeyListener, FocusListener, MouseListener, AWTEventListener {
+
+	private class TextFieldListener implements KeyListener, FocusListener, MouseListener {
 		private static final int KEYSTROKE_MODIFIERS = KeyEvent.ALT_DOWN_MASK | KeyEvent.SHIFT_DOWN_MASK | KeyEvent.CTRL_DOWN_MASK | KeyEvent.META_DOWN_MASK;
 		final int CANCEL = 2;
 		final int EDIT = 1;
@@ -357,28 +358,17 @@ public class EditNodeTextField extends EditNodeBase {
 
 		@Override
 		public void focusGained(final FocusEvent e) {
+			if (textfield == null)
+				return;
 			popupShown = false;
 			ModeController modeController = Controller.getCurrentModeController();
             modeController.setBlocked(true);
             ((MTextController)modeController.getExtension(TextController.class)).setCurrentBlockingEditor(EditNodeTextField.this);
-            Toolkit.getDefaultToolkit().addAWTEventListener(this, AWTEvent.FOCUS_EVENT_MASK);
-		}
-
-
-		@Override
-		public void eventDispatched(AWTEvent event) {
-		    if (event instanceof FocusEvent) {
-		        FocusEvent fe = (FocusEvent) event;
-
-		        // If focus is moving away from the text editor
-		        if (textfield != null
-		        		&& fe.getID() == FocusEvent.FOCUS_GAINED && ! fe.isTemporary()
-		        		&& fe.getComponent() != textfield
-		        		&& fe.getOppositeComponent() != textfield
-		        		&& fe.getOppositeComponent() != null) {
-		        	focusLost(new FocusEvent(textfield, FocusEvent.FOCUS_LOST, false, fe.getComponent()));
-		        }
-		    }
+            // Temporary focus transfers can skip the editor's final focusLost event.
+            if (focusManager == null) {
+                focusManager = KeyboardFocusManager.getCurrentKeyboardFocusManager();
+                focusManager.addPropertyChangeListener(PERMANENT_FOCUS_OWNER, focusOwnerListener);
+            }
 		}
 
 		@Override
@@ -542,6 +532,14 @@ public class EditNodeTextField extends EditNodeBase {
 	}
 
 	private JEditorPane textfield;
+	private static final String PERMANENT_FOCUS_OWNER = "permanentFocusOwner";
+    private KeyboardFocusManager focusManager;
+    private final PropertyChangeListener focusOwnerListener = event -> {
+        Component owner = (Component) event.getNewValue();
+        if (textfield != null && owner != null && owner != textfield)
+            textFieldListener.focusLost(new FocusEvent(textfield, FocusEvent.FOCUS_LOST, false, owner));
+    };
+
 	final private InputMethodInUseListener inputMethodInUseListener;
 	private final DocumentListener documentListener;
 	private int maxWidth;
@@ -647,7 +645,10 @@ public class EditNodeTextField extends EditNodeBase {
 		if (textfield == null) {
 			return;
 		}
-		Toolkit.getDefaultToolkit().removeAWTEventListener((AWTEventListener) textFieldListener);
+        if (focusManager != null) {
+            focusManager.removePropertyChangeListener(PERMANENT_FOCUS_OWNER, focusOwnerListener);
+            focusManager = null;
+        }
 		ModeController modeController = nodeView.getMap().getModeController();
         modeController.setBlocked(false);
 		((MTextController)modeController.getExtension(TextController.class)).unsetCurrentBlockingEditor(EditNodeTextField.this);

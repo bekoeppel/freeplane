@@ -5,14 +5,22 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import java.awt.Color;
 import java.awt.Dimension;
 import java.awt.Font;
+import java.awt.KeyboardFocusManager;
+import java.awt.event.FocusEvent;
+import java.awt.event.FocusListener;
+import java.beans.PropertyChangeEvent;
+import java.beans.PropertyChangeListener;
 import java.awt.image.BufferedImage;
 import java.util.Arrays;
 import java.util.Collection;
+import java.util.List;
 
 import javax.swing.ImageIcon;
 import javax.swing.JEditorPane;
@@ -66,6 +74,8 @@ public class EditNodeTextFieldTest {
     private MTextController textController;
     private MapView mapView;
     private JEditorPane textfield;
+    private EditNodeTextField editor;
+    private IEditControl editControl;
 
     public EditNodeTextFieldTest(TextWritingDirection textDirection, boolean withIcon) {
         this.textDirection = textDirection;
@@ -164,6 +174,51 @@ public class EditNodeTextFieldTest {
         });
     }
 
+    @Test
+    public void releasesFocusListenerAndUnblocksEditorAfterRepeatedFocus() throws Exception {
+        SwingUtilities.invokeAndWait(() -> {
+            openEditor(new Dimension(100, 15));
+            KeyboardFocusManager manager = KeyboardFocusManager.getCurrentKeyboardFocusManager();
+            int before = manager.getPropertyChangeListeners("permanentFocusOwner").length;
+            FocusListener listener = editor.getTextFieldListener();
+            FocusEvent gained = new FocusEvent(textfield, FocusEvent.FOCUS_GAINED);
+            listener.focusGained(gained);
+            listener.focusLost(new FocusEvent(textfield, FocusEvent.FOCUS_LOST, true, null));
+            listener.focusGained(gained);
+            assertThat(manager.getPropertyChangeListeners("permanentFocusOwner")).hasSize(before + 1);
+
+            editor.closeEdit();
+            verify(textController).unsetCurrentBlockingEditor(editor);
+            verify(mapView.getModeController()).setBlocked(false);
+            assertThat(manager.getPropertyChangeListeners("permanentFocusOwner")).hasSize(before);
+        });
+    }
+
+    @Test
+    public void submitsOnceWhenPermanentFocusMovesAfterTemporaryFocusLoss() throws Exception {
+        SwingUtilities.invokeAndWait(() -> {
+            openEditor(new Dimension(100, 15));
+            KeyboardFocusManager manager = KeyboardFocusManager.getCurrentKeyboardFocusManager();
+            String property = "permanentFocusOwner";
+            List<PropertyChangeListener> previous = Arrays.asList(manager.getPropertyChangeListeners(property));
+            FocusListener listener = editor.getTextFieldListener();
+            listener.focusGained(new FocusEvent(textfield, FocusEvent.FOCUS_GAINED));
+            listener.focusLost(new FocusEvent(textfield, FocusEvent.FOCUS_LOST, true, null));
+            PropertyChangeListener registered = Arrays.stream(manager.getPropertyChangeListeners(property))
+                    .filter(candidate -> !previous.contains(candidate)).findFirst()
+                    .orElseThrow(() -> new AssertionError("Missing permanent focus listener"));
+
+            registered.propertyChange(new PropertyChangeEvent(manager, property, textfield, null));
+            registered.propertyChange(new PropertyChangeEvent(manager, property, null, textfield));
+            verify(editControl, never()).ok(anyString());
+            registered.propertyChange(new PropertyChangeEvent(manager, property, null, new JEditorPane()));
+
+            verify(editControl).ok(anyString());
+            verify(textController).unsetCurrentBlockingEditor(editor);
+            assertThat(manager.getPropertyChangeListeners(property)).doesNotContain(registered);
+        });
+    }
+
     private ZoomableLabel openEditor(Dimension editorPreferredSize) {
         return openEditor(editorPreferredSize, "example node text");
     }
@@ -213,9 +268,9 @@ public class EditNodeTextFieldTest {
             }
         };
         when(textController.createEditorPane(MTextController.NODE_TEXT)).thenReturn(textfield);
-        IEditControl editControl = mock(IEditControl.class);
+        editControl = mock(IEditControl.class);
         when(editControl.getEditType()).thenReturn(EditedComponent.TEXT);
-        EditNodeTextField editor = new EditNodeTextField(node, parent, node.getText(), editControl);
+        editor = new EditNodeTextField(node, parent, node.getText(), editControl);
 
         editor.show(null);
 
